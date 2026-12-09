@@ -11666,6 +11666,113 @@ setTimeout(loadInstitutionsFromSupabase, 1200);
 setTimeout(syncFromSupabase, 2500);
 setTimeout(syncDirigeants, 2000);
 
+/* ══ ÉLECTIONS RÉGIONALES, LOCALES ET PARTIELLES (offre Medium) ══
+   Données : table Supabase « elections », niveau = regionale (découvertes
+   chaque nuit par update_elections.py, avec le nom du scrutin dans « libelle »).
+   - Onglets au-dessus du globe : « National » (affichage habituel) et
+     « Régional & local » (pays colorés selon leurs scrutins régionaux).
+   - Fiche pays : liste des élections régionales, locales et partielles sur 3 ans. */
+var MODE_ELEC = 'nat', E_REG = [], E_REG_BY_P = {};
+function chargerElectionsRegionales(){
+  var j = 864e5, auj = Date.now();
+  var d0 = new Date(auj - 30*j).toISOString().slice(0,10), d1 = new Date(auj + 3*366*j).toISOString().slice(0,10);
+  var q = '&niveau=eq.regionale&date=gte.' + d0 + '&date=lte.' + d1 + '&order=date.asc';
+  supaFetch('elections', 'select=pays,date,type,cert,libelle' + q)
+    .catch(function(){ return supaFetch('elections', 'select=pays,date,type,cert' + q); })
+    .then(function(rows){
+      E_REG = (rows || []).filter(function(r){ return r.pays && r.date && (typeof INFO === 'undefined' || INFO[r.pays] || (typeof LEADERS !== 'undefined' && LEADERS[r.pays])); });
+      E_REG_BY_P = {};
+      E_REG.forEach(function(r){ (E_REG_BY_P[r.pays] = E_REG_BY_P[r.pays] || []).push(r); });
+      majOngletsElec();
+      if (MODE_ELEC === 'reg') recolorerGlobe();
+    })
+    .catch(function(){ /* Supabase indisponible : onglet régional vide */ });
+}
+function estPartielle(r){ return /partiel|by-election|complémentaire|complementaire/i.test(r.libelle || r.type || ''); }
+function joursAvant(d){ return Math.round((new Date(d.replace(/-00/g,'-01') + 'T00:00:00') - new Date(new Date().toDateString())) / 864e5); }
+var _paysColorNational = paysColor;
+paysColor = function(id){
+  if (MODE_ELEC !== 'reg') return _paysColorNational(id);
+  var pays = ISO3[String(id).padStart(3,'0')];
+  if (!pays) return '#0d1b2e';
+  var rs = E_REG_BY_P[pays] || [];
+  if (!rs.length) return '#1e3a5f';
+  var prochains = rs.map(function(r){ return joursAvant(r.date); }).filter(function(x){ return x >= 0; });
+  if (!prochains.length) return '#10b981';                 /* scrutin tenu ce dernier mois */
+  var min = Math.min.apply(null, prochains);
+  return min <= 60 ? '#f59e0b' : (min <= 366 ? '#a855f7' : '#6366f1');
+};
+function recolorerGlobe(){
+  if (typeof gCountriesG !== 'undefined' && gCountriesG)
+    gCountriesG.selectAll('.cp').attr('fill', function(d){ try { return paysColor(d.id); } catch(e){ return '#1e3a5f'; } });
+}
+function choisirModeElec(m){
+  MODE_ELEC = m;
+  majOngletsElec();
+  recolorerGlobe();
+}
+function majOngletsElec(){
+  var b = document.getElementById('ongletsElec');
+  if (!b) return;
+  var fr = lang === 'fr', n = Object.keys(E_REG_BY_P).length;
+  b.innerHTML =
+    '<button class="oe-btn' + (MODE_ELEC === 'nat' ? ' oe-on' : '') + '" onclick="choisirModeElec(\'nat\')">🗳️ ' + (fr ? 'National' : 'National') + '</button>' +
+    '<button class="oe-btn' + (MODE_ELEC === 'reg' ? ' oe-on' : '') + '" onclick="choisirModeElec(\'reg\')">🏛️ ' + (fr ? 'Régional & local' : 'Regional & local') + (n ? ' <span class="oe-n">' + n + '</span>' : '') + '</button>' +
+    (MODE_ELEC === 'reg' ? '<div class="oe-leg"><span style="background:#f59e0b"></span>' + (fr ? '< 2 mois' : '< 2 months') +
+      '<span style="background:#a855f7"></span>' + (fr ? '< 1 an' : '< 1 year') +
+      '<span style="background:#6366f1"></span>' + (fr ? '1 à 3 ans' : '1–3 years') +
+      '<span style="background:#10b981"></span>' + (fr ? 'tenu ce mois' : 'held this month') + '</div>' : '');
+}
+function regionalesHTML(pays){
+  var rs = E_REG_BY_P[pays] || [];
+  var fr = lang === 'fr';
+  var h = '<div class="gsec" style="margin-top:10px"><div class="gsec-t" style="font-size:.7rem;font-weight:700;color:var(--mu);text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px">🏛️ ' +
+          (fr ? 'Élections régionales, locales et partielles' : 'Regional, local and by-elections') + '</div>';
+  if (!rs.length) return h + '<div style="font-size:.72rem;color:var(--mu)">' + (fr ? 'Aucun scrutin régional ou local connu dans les 3 prochaines années.' : 'No regional or local election known in the next 3 years.') + '</div></div>';
+  rs.forEach(function(r){
+    var j = joursAvant(r.date), tenu = j < 0;
+    var nom = r.libelle || (fr ? 'Scrutin régional ou local' : 'Regional or local election');
+    nom = nom.charAt(0).toUpperCase() + nom.slice(1);
+    h += '<div style="background:var(--cd);border-radius:8px;padding:7px 9px;margin-bottom:6px">' +
+         '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.68rem;color:var(--mu)">' +
+         '<span>' + (typeof fmtDate === 'function' ? fmtDate(r.date, r.cert || 1) : r.date) + '</span>' +
+         '<span>' + (estPartielle(r) ? (fr ? '🔁 Partielle' : '🔁 By-election') : '') + (tenu ? (fr ? ' ✓ Tenu' : ' ✓ Held') : (j <= 60 ? ' ⏳ ' + (fr ? 'dans ' + j + ' j' : 'in ' + j + ' d') : '')) + '</span></div>' +
+         '<div style="font-size:.78rem;color:var(--tx);margin-top:2px">' + nom.replace(/</g, '&lt;') + '</div></div>';
+  });
+  return h + '</div>';
+}
+var _showCountryNational = showCountry;
+showCountry = function(pays, zoomTarget){
+  _showCountryNational(pays, zoomTarget);
+  var oe = document.getElementById('ongletsElec'); if (oe) oe.style.display = 'none';   /* place libre pour « Retour » */
+  var b = document.getElementById('gbR');
+  if (b && !b.querySelector('.bloc-regionales')) {
+    var d = document.createElement('div'); d.className = 'bloc-regionales'; d.innerHTML = regionalesHTML(pays);
+    b.appendChild(d);
+  }
+};
+if (typeof closePanels === 'function') {
+  var _closePanelsNational = closePanels;
+  closePanels = function(){ var r = _closePanelsNational.apply(this, arguments); var oe = document.getElementById('ongletsElec'); if (oe) oe.style.display = ''; return r; };
+}
+(function(){
+  var st = document.createElement('style');
+  st.textContent = '#ongletsElec{position:absolute;top:70px;left:50%;transform:translateX(-50%);z-index:6;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;max-width:92%}' +
+    '.oe-btn{background:var(--cd,#111c2e);color:var(--tx,#e2e8f0);border:1px solid var(--bd,#24324a);border-radius:999px;padding:5px 12px;font-size:.74rem;cursor:pointer;font-family:inherit}' +
+    '.oe-btn.oe-on{background:linear-gradient(90deg,#f97316,#3b82f6);border-color:transparent;color:#fff;font-weight:700}' +
+    '.oe-n{background:rgba(255,255,255,.18);border-radius:999px;padding:0 6px;margin-left:3px;font-size:.66rem}' +
+    '.oe-leg{width:100%;display:flex;justify-content:center;gap:5px;align-items:center;font-size:.64rem;color:var(--mu,#94a3b8);flex-wrap:wrap}' +
+    '.oe-leg span{display:inline-block;width:9px;height:9px;border-radius:2px;margin-left:6px}';
+  document.head.appendChild(st);
+  var g = document.getElementById('globeHome');
+  if (g && !document.getElementById('ongletsElec')) {
+    var d = document.createElement('div'); d.id = 'ongletsElec'; g.appendChild(d);
+  }
+  majOngletsElec();
+  setTimeout(chargerElectionsRegionales, 2500);
+})();
+
+
 /* ── Dirigeant désigné, pas encore en fonction (rempli chaque nuit par
    update_designations.py). Affiché 2 mois au plus après la désignation ;
    une nouvelle désignation repart pour 2 mois. ── */
