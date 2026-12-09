@@ -8975,6 +8975,20 @@ var COMPOSITION_ABSENTE_TXT={
   sans_partis:["Pas d'hémicycle par parti : les membres siègent sans étiquette, il n'y a pas de partis politiques organisés.","No party breakdown: members sit without party labels."],
   unique:["Pas d'hémicycle par parti : il n'existe pas d'opposition, tous les membres appartiennent au parti au pouvoir ou à ses alliés.","No party breakdown: there is no opposition; all members belong to the ruling party or its allies."]
 };
+/* Ligne « majorité » d'une chambre : seuil de la majorité absolue et premier groupe
+   (calculés à partir de la composition, mise à jour automatiquement). */
+function majoriteHTML(ch,fr){
+  if(!ch||!ch.total||!ch.groupes||!ch.groupes.length||ch.perime) return '';
+  var gs=ch.groupes.filter(function(g){return !/vacant|non pourvu|sans groupe|non inscrit|indépendant|independent/i.test(g.n);});
+  if(!gs.length) return '';
+  var seuil=Math.floor(ch.total/2)+1;
+  var p=gs.slice().sort(function(a,b){return b.s-a.s;})[0];
+  var nom=p.n.replace(/</g,'&lt;');
+  var txt=p.s>=seuil
+    ? (fr?'<b>'+nom+'</b> détient la majorité absolue ('+p.s+' sièges sur '+ch.total+', seuil '+seuil+').':'<b>'+nom+'</b> holds an absolute majority ('+p.s+' of '+ch.total+' seats, threshold '+seuil+').')
+    : (fr?'Aucun groupe n’a la majorité absolue ('+seuil+' sièges). Premier groupe : <b>'+nom+'</b>, '+p.s+' sièges ; il lui en manque '+(seuil-p.s)+'.':'No group holds an absolute majority ('+seuil+' seats). Largest group: <b>'+nom+'</b>, '+p.s+' seats, '+(seuil-p.s)+' short.');
+  return '<div class="gpb-hemi-note" style="font-style:normal;margin:2px 0 6px">⚖️ '+txt+'</div>';
+}
 function renderComposition(pays){
   var fr=lang==='fr';
   var comp=CHAMBRES_COMPOSITION[pays];
@@ -8993,6 +9007,7 @@ function renderComposition(pays){
     var circles=dots.map(function(d){return '<circle cx="'+d.x.toFixed(1)+'" cy="'+d.y.toFixed(1)+'" r="'+d.r+'" fill="'+d.color+'"/>';}).join('');
     b+='<div class="gpb-hemi-block">';
     b+='<div class="gpb-hemi-title">'+nomChambre+(ch.perime?' <span class="gpb-hemi-warn">⚠️ '+(fr?'renouvellement en cours':'renewal underway')+'</span>':'')+'</div>';
+    b+=majoriteHTML(ch,fr);
     b+='<div class="gpb-hemi-wrap"><svg viewBox="0 0 200 108" class="gpb-hemi-svg">'+circles+'</svg>';
     b+='<div class="gpb-hemi-total">'+ch.total+(fr?'<br>sièges':'<br>seats')+'</div></div>';
     b+='<div class="gpb-hemi-legend">';
