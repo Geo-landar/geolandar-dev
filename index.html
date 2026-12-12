@@ -9737,12 +9737,46 @@ function loadToursSupabase(){
 setTimeout(loadToursSupabase,2500);
 
 /* Teaser offre Medium pour les scrutins parlementaires terminés */
+function chambreDuScrutin(p, t){
+  var comp = (typeof CHAMBRES_COMPOSITION !== 'undefined') ? CHAMBRES_COMPOSITION[p] : null;
+  if(!comp || !comp.chambres) return null;
+  var noms = Object.keys(comp.chambres); if(!noms.length) return null;
+  var haute = /sénat|senat|senate|haute|upper|lords|bundesrat|rajya|conseillers|councillors|eerste|conseil des états|conseil national des provinces/i;
+  var nom = t === 's' ? (noms.filter(function(n){ return haute.test(n); })[0] || noms[1] || null)
+                      : (noms.filter(function(n){ return !haute.test(n); })[0] || noms[0]);
+  return nom ? { nom: nom, ch: comp.chambres[nom] } : null;
+}
+/* Résultats détaillés des scrutins parlementaires (offre Medium) */
 function teaserMediumLegislatif(e, compact){
   if(!e || !e.done || !e.result || (e.t!=='l' && e.t!=='s')) return '';
   var fr=lang==='fr';
-  var txt=fr?"<strong>Résultats détaillés</strong> (sièges par parti, nouvelle majorité) — à venir très prochainement."
-            :"<strong>Detailed results</strong> (seats per party, new majority) — coming very soon.";
-  return '<div class="culture-teaser" style="'+(compact?'margin-top:6px;padding:6px 9px;font-size:.66rem':'')+'">🔒 '+txt+'</div>';
+  var styleBox='margin-top:'+(compact?'6px':'10px')+';padding:'+(compact?'7px 9px':'10px 12px')+';border:1px solid var(--bd);border-radius:10px;font-size:'+(compact?'.68rem':'.76rem');
+  if(typeof accesMedium==='function' && !accesMedium()){
+    return '<div class="culture-teaser" style="cursor:pointer;'+(compact?'margin-top:6px;padding:6px 9px;font-size:.66rem':'')+'" onclick="openCompte()">🔒 '
+      +(fr?'<strong>Résultats détaillés</strong> (sièges par parti, nouvelle majorité) — réservé aux abonnés Medium.':'<strong>Detailed results</strong> (seats per party, new majority) — for Medium subscribers.')+'</div>';
+  }
+  var c=chambreDuScrutin(e.p,e.t);
+  if(!c || !c.ch || !c.ch.groupes || !c.ch.groupes.length){
+    return '<div style="'+styleBox+';color:var(--mu)">📊 '+(fr?'Répartition des sièges non disponible pour cette assemblée (aucune source fiable).':'Seat breakdown not available for this chamber (no reliable source).')+'</div>';
+  }
+  if(c.ch.perime){
+    return '<div style="'+styleBox+';color:var(--mu)">⏳ '+(fr?'<b>'+c.nom+'</b> : la nouvelle répartition des sièges est en cours de vérification. Elle s’affichera ici dès que deux sources concordent.':'<b>'+c.nom+'</b>: the new seat breakdown is being verified and will appear here once two sources agree.')+'</div>';
+  }
+  var gs=c.ch.groupes.slice().sort(function(a,b){return b.s-a.s;});
+  var b='<div style="'+styleBox+'"><div style="font-weight:700;margin-bottom:4px">📊 '+(fr?'Nouvelle assemblée — ':'New chamber — ')+c.nom+' ('+c.ch.total+(fr?' sièges)':' seats)')+'</div>';
+  b+=majoriteHTML(c.ch,fr);
+  if(!compact && typeof hemicycleDots==='function'){
+    var dots=hemicycleDots(c.ch.groupes,c.ch.total);
+    b+='<svg viewBox="0 0 200 108" style="width:100%;max-width:260px;display:block;margin:4px auto">'+dots.map(function(d){return '<circle cx="'+d.x.toFixed(1)+'" cy="'+d.y.toFixed(1)+'" r="'+d.r+'" fill="'+d.color+'"/>';}).join('')+'</svg>';
+  }
+  var liste=compact?gs.slice(0,4):gs;
+  b+='<div style="display:flex;flex-direction:column;gap:2px;margin-top:4px">'+liste.map(function(g){
+    var pct=c.ch.total?Math.round(g.s*1000/c.ch.total)/10:0;
+    return '<div style="display:flex;align-items:center;gap:6px"><span style="width:9px;height:9px;border-radius:50%;background:'+g.c+';flex:none"></span><span style="flex:1">'+String(g.n).replace(/</g,'&lt;')+'</span><b>'+g.s+'</b><span style="color:var(--mu);min-width:42px;text-align:right">'+pct.toString().replace('.',fr?',':'.')+' %</span></div>';
+  }).join('')+'</div>';
+  if(compact && gs.length>4) b+='<div style="color:var(--mu);margin-top:3px">'+(fr?'+ '+(gs.length-4)+' autres groupes — détail dans la fiche Institutions':'+ '+(gs.length-4)+' other groups — see Institutions')+'</div>';
+  b+='</div>';
+  return b;
 }
 E.forEach(function(e){
   var dt = daysTo(e.d);
@@ -11438,7 +11472,7 @@ setTimeout(loadPaysDuMoisSupabase,1000);
 var CONTACT_EMAIL='contact@geolandar.fr';
 var LEGAL_PAGES={
   mentions:{fr:'Mentions légales',en:'Legal notice',html:"<p><em>Dernière mise à jour : 10 novembre 2026</em></p>\n<h4>1. Éditeur du site</h4>\n<p>Le site <strong>Geolandar</strong> (geolandar.fr) est édité à titre personnel et non commercial par Maximilien Bahloul.<br>\nResponsable de la publication : Maximilien Bahloul<br>\nContact : <a href=\"mailto:contact@geolandar.fr\">contact@geolandar.fr</a> ou via le formulaire « Contact » en bas de page.</p>\n<h4>2. Hébergement</h4>\n<p><strong>Pages du site</strong> : GitHub Pages — GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis.<br>\n<strong>Base de données</strong> (élections, dirigeants) : Supabase, serveurs situés dans l'Union européenne.<br>\n<strong>Nom de domaine</strong> : OVH SAS, 2 rue Kellermann, 59100 Roubaix, France.</p>\n<h4>3. Sources des données</h4>\n<p>Les informations présentées (élections, dirigeants, institutions, indicateurs) proviennent de sources publiques — notamment Wikidata, Wikipédia, les commissions électorales et les institutions officielles des pays — et sont mises à jour automatiquement chaque nuit. Malgré le soin apporté, elles peuvent comporter des erreurs ou des retards : signalez-les-nous via le formulaire de contact.</p>\n<h4>4. Responsabilité</h4>\n<p>Les contenus ont un caractère informatif et pédagogique. Ils ne constituent ni un conseil politique, juridique ou financier, ni une prise de position. L'éditeur ne saurait être tenu responsable d'une erreur, d'une omission ou de l'indisponibilité temporaire du site. Les liens vers des sites tiers sont fournis à titre indicatif ; l'éditeur n'est pas responsable de leur contenu.</p>\n<h4>5. Propriété intellectuelle</h4>\n<p>La structure du site, ses textes rédigés, son logo, ses visuels et son code sont la propriété de l'éditeur. Toute reproduction ou réutilisation sans autorisation écrite préalable est interdite. Les données publiques citées restent soumises à la licence de leur source (Wikidata : CC0 ; Wikipédia : CC BY-SA). Les drapeaux proviennent de la bibliothèque libre flag-icons (licence MIT).</p>\n<h4>6. Droit applicable</h4>\n<p>Le site et les présentes mentions sont régis par le droit français.</p>"},
-  confidentialite:{fr:'Politique de confidentialité',en:'Privacy policy',html:"<p><em>Dernière mise à jour : 9 décembre 2026 (version préparée pour l'ouverture des abonnements)</em></p>\n<h4>1. En résumé</h4>\n<p>Geolandar se consulte librement <strong>sans compte</strong>. Un compte n'est nécessaire que pour s'abonner aux formules payantes. Le site ne pose <strong>aucun cookie publicitaire ni de mesure d'audience</strong> et ne revend aucune donnée.</p>\n<h4>2. Responsable du traitement</h4>\n<p>Maximilien Bahloul — <a href=\"mailto:contact@geolandar.fr\">contact@geolandar.fr</a>.</p>\n<h4>3. Données traitées</h4>\n<ul>\n<li><strong>Compte</strong> (si vous en créez un) : adresse e-mail et mot de passe (enregistré sous forme chiffrée, jamais lisible). Finalité : vous identifier et gérer votre abonnement. Base légale : exécution du contrat. Conservation : jusqu'à la suppression du compte, possible à tout moment depuis « Mon compte ».</li>\n<li><strong>Abonnement</strong> : formule choisie, statut et date d'échéance. Le paiement est entièrement géré par Stripe : Geolandar ne voit ni ne conserve jamais vos données de carte bancaire. Les factures sont conservées 10 ans (obligation comptable).</li>\n<li><strong>Connexion</strong> : un jeton de session est enregistré dans votre navigateur (stockage local) pour vous garder connecté ; il disparaît à la déconnexion. Il s'agit d'un stockage strictement nécessaire au service, exempté de consentement.</li>\n<li><strong>Préférences d'affichage</strong> (thème, version mobile ou ordinateur) : enregistrées uniquement dans votre navigateur.</li>\n<li><strong>Messages de contact</strong> : le formulaire ouvre votre propre messagerie ; votre message est utilisé uniquement pour vous répondre et conservé au maximum 3 ans.</li>\n<li><strong>Données techniques</strong> : votre adresse IP est vue par les services qui délivrent les pages, le temps de la connexion.</li>\n</ul>\n<h4>4. Prestataires (sous-traitants)</h4>\n<ul>\n<li>Supabase (comptes et base de données — serveurs dans l'Union européenne)</li>\n<li>Stripe Payments Europe Ltd (paiement des abonnements — Irlande)</li>\n<li>GitHub, Inc. (hébergement des pages — États-Unis)</li>\n<li>Cloudflare, Inc. et jsDelivr (bibliothèques techniques — États-Unis)</li>\n<li>Google LLC (polices de caractères Google Fonts — États-Unis)</li>\n<li>OVH SAS (nom de domaine et messagerie de contact — France)</li>\n</ul>\n<p>Les transferts vers les États-Unis sont encadrés par le cadre de protection des données UE–États-Unis (Data Privacy Framework) ou par les clauses contractuelles types de la Commission européenne.</p>\n<h4>5. Vos droits</h4>\n<p>Vous disposez d'un droit d'accès, de rectification, d'effacement, de limitation, d'opposition et de portabilité de vos données. Vous pouvez supprimer vous-même votre compte depuis « Mon compte », ou écrire à <a href=\"mailto:contact@geolandar.fr\">contact@geolandar.fr</a> : réponse sous un mois au plus. Vous pouvez aussi saisir la CNIL (www.cnil.fr — 3 place de Fontenoy, 75007 Paris).</p>\n<h4>6. Évolutions</h4>\n<p>Cette politique sera mise à jour avant l'ouverture de tout nouveau service (newsletter, alertes par e-mail).</p>"}
+  confidentialite:{fr:'Politique de confidentialité',en:'Privacy policy',html:"<p><em>Dernière mise à jour : 12 décembre 2026 (version préparée pour l'ouverture des abonnements)</em></p>\n<h4>1. En résumé</h4>\n<p>Geolandar se consulte librement <strong>sans compte</strong>. Un compte n'est nécessaire que pour s'abonner aux formules payantes. Le site ne pose <strong>aucun cookie publicitaire ni de mesure d'audience</strong> et ne revend aucune donnée.</p>\n<h4>2. Responsable du traitement</h4>\n<p>Maximilien Bahloul — <a href=\"mailto:contact@geolandar.fr\">contact@geolandar.fr</a>.</p>\n<h4>3. Données traitées</h4>\n<ul>\n<li><strong>Compte</strong> (si vous en créez un) : adresse e-mail et mot de passe (enregistré sous forme chiffrée, jamais lisible). Finalité : vous identifier et gérer votre abonnement. Base légale : exécution du contrat. Conservation : jusqu'à la suppression du compte, possible à tout moment depuis « Mon compte ».</li>\n<li><strong>Abonnement</strong> : formule choisie, statut et date d'échéance. Le paiement est entièrement géré par Stripe : Geolandar ne voit ni ne conserve jamais vos données de carte bancaire. Les factures sont conservées 10 ans (obligation comptable).</li>\n<li><strong>Connexion</strong> : un jeton de session est enregistré dans votre navigateur (stockage local) pour vous garder connecté ; il disparaît à la déconnexion. Il s'agit d'un stockage strictement nécessaire au service, exempté de consentement.</li>\n<li><strong>Alertes et newsletter</strong> (abonnés, si vous les activez) : pays que vous suivez et vos choix d'envoi. Finalité : vous prévenir par e-mail des élections dans ces pays et vous envoyer la newsletter mensuelle. Base légale : exécution du contrat et votre consentement pour la newsletter. Chaque e-mail contient un lien de désinscription en un clic ; vous pouvez aussi tout désactiver depuis « Mon compte ». Conservation : jusqu'à la désinscription ou la suppression du compte.</li>\n<li><strong>Préférences d'affichage</strong> (thème, version mobile ou ordinateur) : enregistrées uniquement dans votre navigateur.</li>\n<li><strong>Messages de contact</strong> : le formulaire ouvre votre propre messagerie ; votre message est utilisé uniquement pour vous répondre et conservé au maximum 3 ans.</li>\n<li><strong>Données techniques</strong> : votre adresse IP est vue par les services qui délivrent les pages, le temps de la connexion.</li>\n</ul>\n<h4>4. Prestataires (sous-traitants)</h4>\n<ul>\n<li>Supabase (comptes et base de données — serveurs dans l'Union européenne)</li>\n<li>Stripe Payments Europe Ltd (paiement des abonnements — Irlande)</li>\n<li>Sendinblue SAS / Brevo (envoi des alertes et de la newsletter — France)</li>\n<li>GitHub, Inc. (hébergement des pages — États-Unis)</li>\n<li>Cloudflare, Inc. et jsDelivr (bibliothèques techniques — États-Unis)</li>\n<li>Google LLC (polices de caractères Google Fonts — États-Unis)</li>\n<li>OVH SAS (nom de domaine et messagerie de contact — France)</li>\n</ul>\n<p>Les transferts vers les États-Unis sont encadrés par le cadre de protection des données UE–États-Unis (Data Privacy Framework) ou par les clauses contractuelles types de la Commission européenne.</p>\n<h4>5. Vos droits</h4>\n<p>Vous disposez d'un droit d'accès, de rectification, d'effacement, de limitation, d'opposition et de portabilité de vos données. Vous pouvez supprimer vous-même votre compte depuis « Mon compte », ou écrire à <a href=\"mailto:contact@geolandar.fr\">contact@geolandar.fr</a> : réponse sous un mois au plus. Vous pouvez aussi saisir la CNIL (www.cnil.fr — 3 place de Fontenoy, 75007 Paris).</p>\n<h4>6. Évolutions</h4>\n<p>Cette politique sera mise à jour avant l'ouverture de tout nouveau service ou l'arrivée d'un nouveau prestataire.</p>"}
 };
 function openLegal(k){
   var fr=lang==='fr';
@@ -11876,7 +11910,7 @@ function openCompte(vue){
        + '<button class="modal-cta-btn" style="align-self:flex-start" onclick="' + (ins ? 'inscrireCompte()' : 'connecterCompte()') + '">' + (ins ? (fr ? 'Créer mon compte' : 'Create my account') : (fr ? 'Se connecter' : 'Sign in')) + '</button>'
        + (ins ? '' : '<a href="#" onclick="mdpOublie();return false" style="font-size:.72rem;color:var(--a2)">' + (fr ? 'Mot de passe oublié ?' : 'Forgot your password?') + '</a>')
        + '<div id="cpMsg" style="font-size:.74rem"></div>'
-       + '<div style="font-size:.68rem;color:var(--mu);line-height:1.5">' + (fr ? 'Le compte sert uniquement à gérer votre abonnement. Voir la <a href="#" onclick="openLegal(\'confidentialite\');return false">politique de confidentialité</a>.' : 'Your account is only used to manage your subscription. See the <a href="#" onclick="openLegal(\'confidentialite\');return false">privacy policy</a>.') + '</div>';
+       + '<div style="font-size:.68rem;color:var(--mu);line-height:1.5">' + (fr ? 'Le compte sert uniquement à gérer votre abonnement, vos alertes et votre newsletter. Voir la <a href="#" onclick="openLegal(\'confidentialite\');return false">politique de confidentialité</a>.' : 'Your account is only used to manage your subscription. See the <a href="#" onclick="openLegal(\'confidentialite\');return false">privacy policy</a>.') + '</div>';
   } else if (vue === 'nouveau-mdp') {
     b += '<div>' + (fr ? 'Choisissez un nouveau mot de passe :' : 'Choose a new password:') + '</div>'
        + champ('cpMdp', 'password', fr ? 'Nouveau mot de passe' : 'New password')
@@ -11893,7 +11927,7 @@ function openCompte(vue){
     } else {
       if (a && a.statut === 'impaye') b += '<div class="ctxbox" style="color:#f59e0b">⚠️ ' + (fr ? 'Le dernier paiement a échoué : mettez à jour votre moyen de paiement.' : 'The last payment failed: please update your payment method.') + '</div><button class="oe-btn" onclick="gererAbonnement()">' + (fr ? 'Mettre à jour' : 'Update') + '</button>';
       b += '<div style="font-weight:700;margin-top:4px">' + (fr ? 'Formule Medium' : 'Medium plan') + '</div>'
-         + '<div style="font-size:.74rem;color:var(--mu);line-height:1.5">' + (fr ? 'Fonctionnement institutionnel de chaque pays, composition des parlements, résultats détaillés des législatives, élections régionales, locales et partielles, dirigeants régionaux.' : 'How every country works, parliament composition, detailed legislative results, regional, local and by-elections, regional leaders.') + '</div>'
+         + '<div style="font-size:.74rem;color:var(--mu);line-height:1.5">' + (fr ? 'Fonctionnement institutionnel de chaque pays, composition des parlements, résultats détaillés des législatives, élections régionales, locales et partielles, dirigeants régionaux, alertes e-mail sur les pays suivis et newsletter mensuelle.' : 'How every country works, parliament composition, detailed legislative results, regional, local and by-elections, regional leaders.') + '</div>'
          + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="modal-cta-btn" onclick="sabonner(\'medium\',\'mensuel\')">' + (fr ? 'S’abonner — mensuel' : 'Subscribe — monthly') + '</button>'
          + '<button class="oe-btn" onclick="sabonner(\'medium\',\'annuel\')">' + (fr ? 'Annuel (2 mois offerts)' : 'Yearly (2 months free)') + '</button></div>'
          + '<div style="font-size:.68rem;color:var(--mu)">' + (fr ? 'Paiement sécurisé par Stripe. Sans engagement, résiliable à tout moment depuis cette page.' : 'Secure payment by Stripe. No commitment, cancel anytime from this page.') + '</div>';
@@ -12040,6 +12074,112 @@ function designeHTML(pays){
     + '</div></div>';
 }
 setTimeout(syncDesignes, 3000);
+
+/* ══ ALERTES E-MAIL ET NEWSLETTER (offre Medium) ══
+   « 🔔 Suivre ce pays » dans chaque fiche pays : e-mail 7 jours avant chaque
+   élection nationale du pays, la veille, puis au résultat (envoi chaque nuit
+   par tools/envoyer_emails.py). Newsletter mensuelle au choix.
+   Tables Supabase : preferences, suivis (geolandar_alertes.sql). */
+var SUIVIS = null, PREFS = null;
+function chargerSuivis(){
+  if (!SB || !COMPTE.user) { SUIVIS = null; PREFS = null; return Promise.resolve(); }
+  return Promise.all([
+    SB.from('suivis').select('pays').eq('user_id', COMPTE.user.id),
+    SB.from('preferences').select('alertes,newsletter').eq('user_id', COMPTE.user.id).maybeSingle()
+  ]).then(function(r){
+    SUIVIS = (r[0].data || []).map(function(x){ return x.pays; });
+    PREFS = r[1].data || null;
+  }).catch(function(){ SUIVIS = []; PREFS = null; });
+}
+function enregistrerPrefs(maj){
+  var ligne = Object.assign({ user_id: COMPTE.user.id, email: COMPTE.user.email, alertes: true, newsletter: false }, PREFS || {}, maj, { updated_at: new Date().toISOString() });
+  return SB.from('preferences').upsert(ligne).then(function(r){ if (!r.error) PREFS = { alertes: ligne.alertes, newsletter: ligne.newsletter }; return r; });
+}
+function suivreHTML(pays){
+  var fr = lang === 'fr', suivi = SUIVIS && SUIVIS.indexOf(pays) >= 0;
+  var p = String(pays).replace(/'/g, "\\'");
+  return '<button class="oe-btn' + (suivi ? ' oe-on' : '') + '" style="width:100%;margin:8px 0 4px" onclick="basculerSuivi(\'' + p + '\')">'
+    + (suivi ? (fr ? '✓ Pays suivi — alertes e-mail actives' : '✓ Following — email alerts on') : (fr ? '🔔 Suivre ce pays (alertes e-mail)' : '🔔 Follow this country (email alerts)')) + '</button>';
+}
+function basculerSuivi(pays){
+  var fr = lang === 'fr';
+  if (!SB || !COMPTE.user) return openCompte('connexion');
+  if (!accesMedium()) return openCompte();
+  var suivi = SUIVIS && SUIVIS.indexOf(pays) >= 0;
+  var req = suivi ? SB.from('suivis').delete().eq('user_id', COMPTE.user.id).eq('pays', pays)
+                  : SB.from('suivis').insert({ user_id: COMPTE.user.id, pays: pays });
+  req.then(function(r){
+    if (r.error) { alert(fr ? 'Action impossible pour le moment.' : 'Not possible right now.'); return; }
+    SUIVIS = SUIVIS || [];
+    if (suivi) SUIVIS = SUIVIS.filter(function(x){ return x !== pays; }); else SUIVIS.push(pays);
+    if (!PREFS) enregistrerPrefs({});
+    var bloc = document.querySelector('#gbR .bloc-suivi'); if (bloc) bloc.innerHTML = suivreHTML(pays);
+  });
+}
+/* Bouton dans la fiche pays */
+(function(){
+  var _sc = showCountry;
+  showCountry = function(pays, zoomTarget){
+    _sc(pays, zoomTarget);
+    var b = document.getElementById('gbR');
+    if (b && !b.querySelector('.bloc-suivi')) {
+      var d = document.createElement('div'); d.className = 'bloc-suivi'; d.innerHTML = suivreHTML(pays);
+      b.insertBefore(d, b.firstChild);
+    }
+  };
+})();
+/* Section « Alertes et newsletter » dans Mon compte */
+function alertesCompteHTML(){
+  var fr = lang === 'fr';
+  if (!accesMedium()) return '';
+  var al = !PREFS || PREFS.alertes !== false, nl = !!(PREFS && PREFS.newsletter);
+  var liste = (SUIVIS || []).slice().sort();
+  var b = '<div style="border-top:1px solid var(--bd);padding-top:10px;margin-top:4px"><div style="font-weight:700;margin-bottom:6px">🔔 ' + (fr ? 'Alertes et newsletter' : 'Alerts and newsletter') + '</div>'
+    + '<label style="display:flex;gap:8px;align-items:flex-start;font-size:.76rem;margin-bottom:6px"><input type="checkbox" ' + (al ? 'checked' : '') + ' onchange="enregistrerPrefs({alertes:this.checked})"> <span>' + (fr ? 'Alertes e-mail pour les pays suivis : 7 jours avant chaque élection, la veille du vote, puis le résultat.' : 'Email alerts for followed countries: 7 days before each election, the day before, then the result.') + '</span></label>'
+    + '<label style="display:flex;gap:8px;align-items:flex-start;font-size:.76rem;margin-bottom:8px"><input type="checkbox" ' + (nl ? 'checked' : '') + ' onchange="enregistrerPrefs({newsletter:this.checked})"> <span>' + (fr ? 'Newsletter mensuelle : les élections du mois dans le monde, chaque 1er du mois.' : 'Monthly newsletter: the month’s elections worldwide, on the 1st.') + '</span></label>'
+    + '<div style="font-size:.72rem;color:var(--mu);margin-bottom:4px">' + (fr ? 'Pays suivis' : 'Followed countries') + ' (' + liste.length + ')</div>';
+  b += liste.length
+    ? '<div style="display:flex;flex-wrap:wrap;gap:6px">' + liste.map(function(p){ var q = p.replace(/'/g, "\\'"); return '<span class="oe-btn oe-on" style="cursor:default">' + p + ' <a href="#" style="margin-left:4px;color:inherit" title="' + (fr ? 'Ne plus suivre' : 'Unfollow') + '" onclick="basculerSuivi(\'' + q + '\');setTimeout(function(){openCompte(\'compte\')},600);return false">✕</a></span>'; }).join('') + '</div>'
+    : '<div style="font-size:.72rem;color:var(--mu)">' + (fr ? 'Aucun pour l’instant : ouvrez un pays sur le globe et cliquez sur « 🔔 Suivre ce pays ».' : 'None yet: open a country on the globe and click “🔔 Follow this country”.') + '</div>';
+  return b + '</div>';
+}
+(function(){
+  var _oc = openCompte;
+  openCompte = function(vue){
+    _oc(vue);
+    var v = vue || (COMPTE.user ? 'compte' : 'connexion');
+    if ((v === 'compte' || v === 'merci') && COMPTE.user && SB) {
+      chargerSuivis().then(function(){
+        var corps = document.querySelector('#mbody .msec'); var msg = document.getElementById('cpMsg');
+        if (corps && msg && !corps.querySelector('.bloc-alertes')) {
+          var d = document.createElement('div'); d.className = 'bloc-alertes'; d.innerHTML = alertesCompteHTML();
+          corps.insertBefore(d, msg);
+        }
+      });
+    }
+  };
+  var _rc = rafraichirContenuReserve;
+  rafraichirContenuReserve = function(){ chargerSuivis().then(_rc); };
+})();
+/* Lien « se désinscrire » des e-mails : ?desinscription=<jeton> */
+(function(){
+  var m = location.search.match(/[?&]desinscription=([0-9a-f-]{36})/i);
+  if (!m) return;
+  setTimeout(function(){
+    var fr = lang === 'fr';
+    var fini = function(ok){
+      document.getElementById('mflag').innerHTML = '';
+      document.getElementById('mt').textContent = fr ? 'Désinscription' : 'Unsubscribe';
+      document.getElementById('ms').textContent = 'Geolandar';
+      document.getElementById('mbody').innerHTML = '<div class="msec"><div class="ctxbox">' + (ok
+        ? (fr ? '✅ C’est fait : vous ne recevrez plus d’alertes ni de newsletter. Vous pouvez les réactiver à tout moment depuis « Mon compte ».' : '✅ Done: you will no longer receive alerts or the newsletter. You can turn them back on from “My account”.')
+        : (fr ? 'Ce lien n’est plus valable. Écrivez à contact@geolandar.fr si vous recevez encore des e-mails.' : 'This link is no longer valid. Write to contact@geolandar.fr if you still receive emails.')) + '</div></div>';
+      document.getElementById('ov').classList.add('open');
+    };
+    fetch(SUPABASE_URL + '/rest/v1/rpc/desinscrire', { method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ j: m[1] }) })
+      .then(function(r){ return r.json(); }).then(function(ok){ fini(ok === true); }).catch(function(){ fini(false); });
+  }, 1500);
+})();
 
 /* ══ TRADUCTION ANGLAISE DU CONTENU ══
    Les textes de l'interface sont déjà bilingues. Les contenus rédigés en
