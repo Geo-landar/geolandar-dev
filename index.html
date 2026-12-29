@@ -10635,6 +10635,8 @@ function toggleTheme(){
   }
 })();
 
+/* Lien direct vers le site en anglais : geolandar.fr/?lang=en */
+if(/[?&]lang=en\b/.test(location.search)) window.addEventListener('load',function(){ setTimeout(function(){ if(typeof setLang==='function') setLang('en'); },400); });
 function setLang(l){
   lang=l;
   var fr=(l==='fr');
