@@ -12182,6 +12182,109 @@ function alertesCompteHTML(){
   }, 1500);
 })();
 
+/* ══ ÉCONOMIE DÉTAILLÉE (offre Premium) ══
+   Données : Banque mondiale (data/economie.json, mis à jour chaque semaine par tools/economie.py).
+   Dans la fiche pays : bouton « 📊 Économie détaillée » → fenêtre avec 19 indicateurs sur 15 ans,
+   courbe d'évolution et rang mondial. Réservé à la formule complète quand GATING_ACTIF est vrai. */
+var ECO = null, ECO_CHARGE = null;
+function accesPremium(){ return !GATING_ACTIF || abonneActif('premium'); }
+function chargerEco(){
+  if (ECO) return Promise.resolve(ECO);
+  if (!ECO_CHARGE) ECO_CHARGE = fetch('https://geolandar.fr/data/economie.json').then(function(r){ return r.json(); }).then(function(d){ ECO = d; return d; }).catch(function(){ ECO_CHARGE = null; return null; });
+  return ECO_CHARGE;
+}
+function ecoFormat(v, u, fr){
+  var n = function(x, d){ return x.toLocaleString(fr ? 'fr-FR' : 'en-GB', { maximumFractionDigits: d, minimumFractionDigits: 0 }); };
+  if (u === 'usd') {
+    if (Math.abs(v) >= 1e12) return n(v / 1e12, 2) + (fr ? ' billions $' : ' trillion $');
+    if (Math.abs(v) >= 1e9) return n(v / 1e9, 1) + (fr ? ' Md$' : ' bn $');
+    if (Math.abs(v) >= 1e6) return n(v / 1e6, 0) + (fr ? ' M$' : ' m $');
+    return n(v, 0) + ' $';
+  }
+  if (u === 'pt') return n(v, 1);
+  var suf = u === '%' ? ' %' : u === '% PIB' ? (fr ? ' % du PIB' : ' % of GDP') : u === '% conso.' ? (fr ? ' % de la conso.' : ' % of use') : '';
+  return n(v, 1) + suf;
+}
+function ecoCourbe(pts){
+  if (!pts || pts.length < 2) return '';
+  var xs = pts.map(function(p){ return p[0]; }), ys = pts.map(function(p){ return p[1]; });
+  var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+  if (y1 === y0) { y1 += 1; y0 -= 1; }
+  var W = 120, H = 30, X = function(x){ return 2 + (x - x0) / (x1 - x0 || 1) * (W - 4); }, Y = function(y){ return H - 3 - (y - y0) / (y1 - y0) * (H - 6); };
+  var d = pts.map(function(p, i){ return (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1); }).join(' ');
+  var zero = (y0 < 0 && y1 > 0) ? '<line x1="0" x2="' + W + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="var(--bd)" stroke-dasharray="2 2"/>' : '';
+  var l = pts[pts.length - 1];
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" style="flex:none" aria-hidden="true">' + zero + '<path d="' + d + '" fill="none" stroke="#3b82f6" stroke-width="1.6"/><circle cx="' + X(l[0]).toFixed(1) + '" cy="' + Y(l[1]).toFixed(1) + '" r="2.4" fill="#f97316"/></svg>';
+}
+function ecoRang(code, iso, an){
+  /* rang mondial pour la même année (1 = plus forte valeur) */
+  var vals = [];
+  /* seulement les pays du site (la Banque mondiale ajoute des régions : « Monde », « Union européenne »…) */
+  if (!ecoRang.pays) { ecoRang.pays = {}; Object.keys(ISO).forEach(function(p){ ecoRang.pays[String(ISO[p]).toLowerCase()] = 1; }); }
+  Object.keys(ECO.pays).filter(function(k){ return ecoRang.pays[k]; }).forEach(function(k){
+    var s = ECO.pays[k][code]; if (!s) return;
+    var p = s.filter(function(x){ return x[0] === an; })[0]; if (p) vals.push([k, p[1]]);
+  });
+  vals.sort(function(a, b){ return b[1] - a[1]; });
+  for (var i = 0; i < vals.length; i++) if (vals[i][0] === iso) return [i + 1, vals.length];
+  return null;
+}
+function ecoHTML(pays){
+  var fr = lang === 'fr', iso = (ISO[pays] || '').toLowerCase(), d = ECO && ECO.pays[iso];
+  if (!d) return '<div class="ctxbox">' + (fr ? 'Pas de données économiques de la Banque mondiale pour ce pays ou territoire.' : 'No World Bank economic data for this country or territory.') + '</div>';
+  var rubs = {}, ordre = [];
+  Object.keys(ECO.indicateurs).forEach(function(c){
+    var m = ECO.indicateurs[c], s = d[c]; if (!s || !s.length) return;
+    if (!rubs[m.rubrique]) { rubs[m.rubrique] = []; ordre.push(m.rubrique); }
+    rubs[m.rubrique].push(c);
+  });
+  var RUB_EN = { 'Croissance': 'Growth', 'Emploi et société': 'Jobs and society', 'Finances publiques': 'Public finances', 'Commerce et dépendances': 'Trade and dependencies', "Structure de l'économie": 'Structure of the economy' };
+  var b = '';
+  ordre.forEach(function(r){
+    b += '<div class="msec"><div class="msec-t" style="font-weight:700;margin-bottom:6px">' + (fr ? r : (RUB_EN[r] || r)) + '</div>';
+    rubs[r].forEach(function(c){
+      var m = ECO.indicateurs[c], s = d[c], l = s[s.length - 1], prev = s.length > 1 ? s[s.length - 2] : null;
+      var rg = ecoRang(c, iso, l[0]);
+      var evo = '';
+      if (prev && m.unite !== 'usd') { var dv = l[1] - prev[1]; evo = (dv > 0 ? '▲ ' : dv < 0 ? '▼ ' : '= ') + Math.abs(dv).toLocaleString(fr ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 1 }) + (fr ? ' pt sur un an' : ' pt in a year'); }
+      else if (prev && prev[1]) { var pc = (l[1] / prev[1] - 1) * 100; evo = (pc > 0 ? '▲ ' : pc < 0 ? '▼ ' : '= ') + Math.abs(pc).toLocaleString(fr ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 1 }) + (fr ? ' % sur un an' : ' % in a year'); }
+      b += '<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--bd)">'
+        + '<div style="flex:1;min-width:0"><div style="font-size:.76rem">' + (fr ? m.fr : m.en) + '</div>'
+        + '<div style="font-size:.66rem;color:var(--mu)">' + l[0] + (evo ? ' · ' + evo : '') + (rg ? ' · ' + (fr ? rg[0] + (rg[0] === 1 ? 'er' : 'e') + ' sur ' + rg[1] : '#' + rg[0] + ' of ' + rg[1]) : '') + '</div></div>'
+        + ecoCourbe(s)
+        + '<div style="min-width:92px;text-align:right;font-weight:700;font-size:.8rem">' + ecoFormat(l[1], m.unite, fr) + '</div></div>';
+    });
+    b += '</div>';
+  });
+  b += '<div style="font-size:.66rem;color:var(--mu);margin-top:8px">' + (fr ? 'Source : Banque mondiale, World Development Indicators (licence CC BY 4.0). Dernière mise à jour : ' : 'Source: World Bank, World Development Indicators (CC BY 4.0). Last updated: ') + ECO.maj + '. ' + (fr ? 'Rang : position parmi les pays disposant de la donnée la même année (1 = valeur la plus élevée).' : 'Rank: position among countries with data for the same year (1 = highest value).') + '</div>';
+  return b;
+}
+function ouvrirEconomie(pays){
+  var fr = lang === 'fr';
+  document.getElementById('mflag').innerHTML = '';
+  document.getElementById('mt').textContent = (fr ? 'Économie détaillée — ' : 'Detailed economy — ') + (typeof nomPays === 'function' ? nomPays(pays) : pays);
+  document.getElementById('ms').textContent = fr ? '19 indicateurs sur 15 ans · formule complète' : '19 indicators over 15 years · full plan';
+  if (!accesPremium()) {
+    document.getElementById('mbody').innerHTML = '<div style="border:1px dashed var(--bd);border-radius:10px;padding:14px;text-align:center;margin:8px 0"><div style="font-size:1.4rem">🔒</div><div style="font-weight:700;margin:4px 0">' + (fr ? 'Économie détaillée' : 'Detailed economy') + '</div><div style="font-size:.74rem;color:var(--mu);margin-bottom:10px">' + (fr ? 'Croissance, dette, inflation, chômage, commerce, dépendance énergétique, dépenses militaires… sur 15 ans, avec le rang mondial. Réservé à la formule complète.' : 'Growth, debt, inflation, unemployment, trade, energy dependence, military spending… over 15 years, with world rank. Full plan only.') + '</div><button class="modal-cta-btn" onclick="openCompte()">' + (fr ? 'Découvrir l’abonnement' : 'See the subscription') + '</button></div>';
+    document.getElementById('ov').classList.add('open'); return;
+  }
+  document.getElementById('mbody').innerHTML = '<div class="ctxbox">' + (fr ? 'Chargement des données…' : 'Loading data…') + '</div>';
+  document.getElementById('ov').classList.add('open');
+  chargerEco().then(function(){ document.getElementById('mbody').innerHTML = ECO ? ecoHTML(pays) : '<div class="ctxbox">' + (fr ? 'Données indisponibles pour le moment.' : 'Data unavailable right now.') + '</div>'; });
+}
+(function(){
+  var _sc2 = showCountry;
+  showCountry = function(pays, zoomTarget){
+    _sc2(pays, zoomTarget);
+    var b = document.getElementById('gbR');
+    if (b && !b.querySelector('.bloc-eco')) {
+      var fr = lang === 'fr', d = document.createElement('div'); d.className = 'bloc-eco';
+      d.innerHTML = '<button class="oe-btn" style="width:100%;margin:4px 0" onclick="ouvrirEconomie(\'' + String(pays).replace(/'/g, "\\'") + '\')">📊 ' + (fr ? 'Économie détaillée' : 'Detailed economy') + (accesPremium() ? '' : ' 🔒') + '</button>';
+      var s = b.querySelector('.bloc-suivi'); if (s && s.nextSibling) b.insertBefore(d, s.nextSibling); else b.insertBefore(d, b.firstChild);
+    }
+  };
+})();
+
 /* ══ TRADUCTION ANGLAISE DU CONTENU ══
    Les textes de l'interface sont déjà bilingues. Les contenus rédigés en
    français (fiches, enjeux, institutions, descriptions…) sont traduits chaque
